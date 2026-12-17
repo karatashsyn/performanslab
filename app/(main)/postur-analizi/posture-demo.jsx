@@ -3,7 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { analyzeCombined } from "@/lib/posture/analyze";
 import { evaluate } from "@/lib/posture/rules";
 import { trackPostureDemoStart, trackPostureResult } from "@/lib/analytics";
-import { mintGuestToken, createPostureAnalysis, uploadPosturePhotos, getPostureAnalysis } from "@/lib/posture/api";
+import {
+  mintGuestToken,
+  submitGuestConsents,
+  createPostureAnalysis,
+  uploadPosturePhotos,
+  getPostureAnalysis,
+} from "@/lib/posture/api";
 import { buildAnalysisPayload } from "@/lib/posture/apiPayload";
 import IntroStep from "@/components/posture/IntroStep";
 import PhotoUploadStep from "@/components/posture/PhotoUploadStep";
@@ -22,7 +28,7 @@ export default function PostureDemo() {
   // Guest token is session-scoped, not persisted (a fresh mint can't reopen
   // an old anonymous analysis). Minted lazily, only when the user opted in to
   // server transfer and an analysis is about to be submitted.
-  const guestTokenRef = useRef(null); // { accessToken, expiresAt }
+  const guestTokenRef = useRef(null); // { accessToken, expiresAt, consented }
 
   async function ensureGuestToken() {
     const existing = guestTokenRef.current;
@@ -30,7 +36,7 @@ export default function PostureDemo() {
       return existing;
     }
     const { accessToken, expiresIn } = await mintGuestToken();
-    const token = { accessToken, expiresAt: Date.now() + expiresIn * 1000 };
+    const token = { accessToken, expiresAt: Date.now() + expiresIn * 1000, consented: false };
     guestTokenRef.current = token;
     return token;
   }
@@ -43,6 +49,14 @@ export default function PostureDemo() {
     if (!serverConsent) return;
     try {
       const token = await ensureGuestToken();
+      // Consents belong to the token, so a newly minted one needs them recorded
+      // again before the analysis call, or the API responds with 403. Both are
+      // true here: local processing is mandatory to start the test, and we
+      // returned above if server transfer wasn't opted in to.
+      if (!token.consented) {
+        await submitGuestConsents(token.accessToken, { serverTransfer: true, localProcessing: true });
+        token.consented = true;
+      }
       const payload = buildAnalysisPayload(metrics, evaluation, ["front", "side"]);
       const created = await createPostureAnalysis(token.accessToken, payload);
       const analysisId = created?.analysis_id;

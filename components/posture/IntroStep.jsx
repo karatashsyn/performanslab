@@ -34,7 +34,7 @@ export default function IntroStep({ onStart }) {
           style={{ fontFamily: "var(--font-inter), Inter, sans-serif" }}
         >
           İki fotoğrafla omuz, pelvis, baş ve gövde hizanı analiz ediyoruz.
-          Fotoğraflar tarayıcında işlenir, hiçbir yere yüklenmez.
+          Fotoğraflar tarayıcında işlenir; yalnızca izin verirsen sunucularımıza aktarılır.
         </p>
       </div>
 
